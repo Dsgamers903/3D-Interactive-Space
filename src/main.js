@@ -1271,6 +1271,23 @@ function clampToSpace(vec) {
 
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
+function startDraggingToy(toy, hitPoint) {
+  draggedToy = toy;
+  controls.enabled = false;
+  container.classList.add('dragging-object');
+
+  const camDir = new THREE.Vector3();
+  camera.getWorldDirection(camDir);
+  dragPlane.setFromNormalAndCoplanarPoint(camDir, hitPoint);
+  dragOffset.copy(toy.mesh.position).sub(hitPoint);
+  prevDragPos.copy(toy.mesh.position);
+  throwVelocity.set(0, 0, 0);
+
+  toy.body.type = CANNON.Body.KINEMATIC;
+  toy.body.velocity.set(0, 0, 0);
+  toy.body.angularVelocity.set(0, 0, 0);
+}
+
 renderer.domElement.addEventListener('pointerdown', (event) => {
   updatePointerNDC(event);
   raycaster.setFromCamera(pointerNDC, camera);
@@ -1280,10 +1297,13 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
   const selectableMeshes = [...toyMeshes, ...envMeshes];
   const toyHits = raycaster.intersectObjects(selectableMeshes, false);
 
-  // Right-Click: general keybind to select/deselect an object
+  // Right-Click: select/deselect and hold to move object freely in 3D
   if (event.button === 2) {
     if (toyHits.length > 0) {
-      selectToy(toyHits[0].object.userData.toy);
+      const hit = toyHits[0];
+      const toy = hit.object.userData.toy;
+      selectToy(toy);
+      startDraggingToy(toy, hit.point);
     } else {
       selectToy(null);
     }
@@ -1330,20 +1350,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 
     // Grab & Toss (built pieces can be dragged freely even while static/frozen)
     if (toy.frozen && !toy.isEnvPiece) return;
-    draggedToy = toy;
-    controls.enabled = false;
-    container.classList.add('dragging-object');
-
-    const camDir = new THREE.Vector3();
-    camera.getWorldDirection(camDir);
-    dragPlane.setFromNormalAndCoplanarPoint(camDir, hit.point);
-    dragOffset.copy(toy.mesh.position).sub(hit.point);
-    prevDragPos.copy(toy.mesh.position);
-    throwVelocity.set(0, 0, 0);
-
-    toy.body.type = CANNON.Body.KINEMATIC;
-    toy.body.velocity.set(0, 0, 0);
-    toy.body.angularVelocity.set(0, 0, 0);
+    startDraggingToy(toy, hit.point);
   }
 });
 
