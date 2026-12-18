@@ -803,11 +803,13 @@ function saveScene() {
   };
   const json = JSON.stringify(data);
   localStorage.setItem('toybox_saved_scene', json);
-  pendingSavePromise = fetch('/api/scene', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: json,
-  }).catch(() => {});
+  pendingSavePromise = pendingSavePromise.then(() =>
+    fetch('/api/scene', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: json,
+    }).catch(() => {})
+  );
   return pendingSavePromise;
 }
 
