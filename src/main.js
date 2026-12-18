@@ -683,24 +683,70 @@ function runPreset(name) {
 }
 
 // --- Save / Load Scene ---
+function copyVector(v) {
+  return { x: v.x, y: v.y, z: v.z };
+}
+
+function copyRotation(q) {
+  return { x: q.x, y: q.y, z: q.z, w: q.w };
+}
+
+function restoreBodyTransform(item, state) {
+  const { body, mesh } = item;
+  if (state.rotation) {
+    const q = state.rotation;
+    body.quaternion.set(q.x, q.y, q.z, q.w);
+    mesh.quaternion.copy(body.quaternion);
+  }
+  body.position.set(state.position.x, state.position.y, state.position.z);
+  mesh.position.copy(body.position);
+  body.aabbNeedsUpdate = true;
+  if (state.velocity) {
+    const v = state.velocity;
+    body.velocity.set(v.x, v.y, v.z);
+  }
+  if (state.angularVelocity) {
+    const v = state.angularVelocity;
+    body.angularVelocity.set(v.x, v.y, v.z);
+  }
+}
+
 function saveScene() {
   const data = {
+    version: 2,
     biome: currentBiome,
     floorColor: floorColorInput.value,
     gridVisible: gridToggleInput.checked,
     gravity: world.gravity.y,
+    workspaceSize: spaceHalfSize * 2,
+    sunAzimuth: Number(sunAzimuthInput.value),
+    sunElevation: Number(sunElevationInput.value),
+    friction: Number(frictionSlider.value),
+    bounciness: Number(bounceSlider.value),
+    timeScale,
+    paused: isPaused,
     envPieces: envPieces.map((p) => ({
       pieceType: p.pieceType,
       color: p.color,
       scale: p.scale,
-      position: { x: p.body.position.x, y: p.body.position.y, z: p.body.position.z },
+      position: copyVector(p.body.position),
+      rotation: copyRotation(p.body.quaternion),
     })),
     toys: toys.map((t) => ({
       type: t.type,
       color: t.color,
       baseMass: t.baseMass,
       frozen: t.frozen,
-      position: { x: t.body.position.x, y: t.body.position.y, z: t.body.position.z },
+      scale: t.scale,
+      zeroG: t.zeroG,
+      bounciness: t.bounciness,
+      points2D: t.points2D,
+      extrudeDepth: t.extrudeDepth,
+      drawStyle: t.drawStyle,
+      position: copyVector(t.body.position),
+      rotation: copyRotation(t.body.quaternion),
+      velocity: copyVector(t.body.velocity),
+      angularVelocity: copyVector(t.body.angularVelocity),
     })),
   };
   localStorage.setItem('toybox_saved_scene', JSON.stringify(data));
@@ -710,6 +756,7 @@ function loadScene() {
   const raw = localStorage.getItem('toybox_saved_scene');
   if (!raw) return;
   const data = JSON.parse(raw);
+  if (!data || !Array.isArray(data.toys)) return;
 
   clearToys();
   clearEnvPieces();
@@ -721,24 +768,57 @@ function loadScene() {
   gridHelper.visible = Boolean(data.gridVisible);
   gridToggleInput.checked = gridHelper.visible;
   setGravity(data.gravity ?? DEFAULT_GRAVITY);
+  if (data.workspaceSize != null) {
+    workspaceSizeInput.value = data.workspaceSize;
+    setWorkspaceSize(data.workspaceSize);
+  }
+  if (data.sunAzimuth != null) sunAzimuthInput.value = data.sunAzimuth;
+  if (data.sunElevation != null) sunElevationInput.value = data.sunElevation;
+  updateSunDirection();
+  if (data.friction != null) {
+    frictionSlider.value = data.friction;
+    frictionVal.textContent = Number(data.friction).toFixed(2);
+    toyFloorContact.friction = Number(data.friction);
+    toyToyContact.friction = Number(data.friction);
+  }
+  if (data.bounciness != null) {
+    bounceSlider.value = data.bounciness;
+    bounceVal.textContent = Number(data.bounciness).toFixed(2);
+    toyFloorContact.restitution = Number(data.bounciness);
+    toyToyContact.restitution = Number(data.bounciness);
+  }
+  if (data.timeScale != null) {
+    timeScale = data.timeScale;
+    timeChips.forEach((c) => c.classList.toggle('active', Number(c.dataset.timescale) === timeScale));
+  }
+  isPaused = data.paused ?? false;
+  pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
 
   for (const p of data.envPieces ?? []) {
-    registerEnvPiece(
+    const piece = registerEnvPiece(
       createEnvPiece(p.pieceType, p.position, world, scene, floorPhysMaterial, bouncePadMaterial, {
         color: p.color,
         scale: p.scale,
         useExactY: true,
       })
     );
+    restoreBodyTransform(piece, p);
   }
   for (const t of data.toys ?? []) {
     const toy = createToy(t.type, {
       color: t.color,
       mass: t.baseMass,
       position: t.position,
+      scale: t.scale,
+      zeroG: t.zeroG,
+      bounciness: t.bounciness,
+      points2D: t.points2D,
+      extrudeDepth: t.extrudeDepth,
+      drawStyle: t.drawStyle,
       select: false,
     });
     if (t.frozen) toggleFreezeToy(toy);
+    restoreBodyTransform(toy, t);
   }
   selectToy(null);
 }

@@ -1,0 +1,17 @@
+3D Interactive Space - Quick Fix Report
+
+Issue
+Scene saves lost custom shapes and object settings when loaded.
+
+Changes
+- Saved and restored custom sketch points, extrusion depth and style.
+- Preserved object scale, rotation, velocity, gravity and bounce settings.
+- Preserved workspace, lighting and simulation settings.
+- Added tests/scene-roundtrip.mjs for scene restoration.
+
+Verification
+- node tests/scene-roundtrip.mjs passed.
+- node --check src/main.js passed.
+- Desktop launcher started. Visual rendering was not verified.
+
+Existing saves may lack the data needed to restore original custom shapes.
