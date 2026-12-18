@@ -322,6 +322,12 @@ body {
   background: rgba(255, 255, 255, 0.13);
 }
 
+.btn-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .btn-chip.active {
   color: #fff;
   border-color: rgba(147, 197, 253, 0.72);

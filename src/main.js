@@ -375,6 +375,7 @@ function createToy(type, opts = {}) {
     body,
     physMat: perToyPhysMat,
     floorCM,
+    bounceCM,
     color: mat.color.getHex(),
     scale,
     baseMass: mass,
@@ -448,9 +449,13 @@ function updateInspectorUI() {
   }
   inspectorPanel.classList.remove('hidden');
   inspTitle.textContent = selectedToy.label;
+  inspZerogBtn.disabled = Boolean(selectedToy.isEnvPiece);
+  inspFreezeBtn.disabled = Boolean(selectedToy.isEnvPiece);
   inspZerogBtn.textContent = `Zero-G: ${selectedToy.zeroG ? 'ON' : 'OFF'}`;
   inspZerogBtn.classList.toggle('active', selectedToy.zeroG);
-  inspFreezeBtn.textContent = `Freeze: ${selectedToy.frozen ? 'ON' : 'OFF'}`;
+  inspFreezeBtn.textContent = selectedToy.isEnvPiece
+    ? 'Static Env'
+    : `Freeze: ${selectedToy.frozen ? 'ON' : 'OFF'}`;
   inspFreezeBtn.classList.toggle('active', selectedToy.frozen);
   inspStrictBtn.textContent = `Strict X/Y/Z Axis: ${selectedToy.strictMode ? 'ON' : 'OFF'}`;
   inspStrictBtn.classList.toggle('active', Boolean(selectedToy.strictMode));
@@ -494,10 +499,30 @@ function selectToy(toy) {
   updateInspectorUI();
 }
 
+function disposeMeshTree(root) {
+  if (!root) return;
+  root.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+      else obj.material.dispose();
+    }
+  });
+}
+
+function removeContactMaterial(cm) {
+  if (!cm) return;
+  const idx = world.contactmaterials.indexOf(cm);
+  if (idx !== -1) world.contactmaterials.splice(idx, 1);
+}
+
 function removeToy(toy) {
   if (!toy) return;
   scene.remove(toy.mesh);
+  disposeMeshTree(toy.mesh);
   world.removeBody(toy.body);
+  removeContactMaterial(toy.floorCM);
+  removeContactMaterial(toy.bounceCM);
   if (toy.isEnvPiece) {
     const idx = envPieces.indexOf(toy);
     if (idx !== -1) envPieces.splice(idx, 1);
@@ -522,6 +547,7 @@ function clearEnvPieces() {
   while (envPieces.length > 0) {
     const p = envPieces.pop();
     scene.remove(p.mesh);
+    disposeMeshTree(p.mesh);
     world.removeBody(p.body);
   }
 }
@@ -557,8 +583,8 @@ function applyBiome(biomeKey, overrideGravity = true) {
   gridToggleInput.checked = b.gridVisible;
   scene.add(gridHelper);
 
-  toyFloorContact.friction = b.floorFriction;
-  toyFloorContact.restitution = b.floorRestitution;
+  syncGlobalFriction(b.floorFriction);
+  syncGlobalRestitution(b.floorRestitution);
   frictionSlider.value = b.floorFriction;
   frictionVal.textContent = b.floorFriction.toFixed(2);
   bounceSlider.value = b.floorRestitution;
@@ -571,7 +597,26 @@ function applyBiome(biomeKey, overrideGravity = true) {
   biomeChips.forEach((c) => c.classList.toggle('active', c.dataset.biome === biomeKey));
 }
 
-// --- Gravity & Physics Controls ---
+function syncGlobalFriction(v) {
+  toyFloorContact.friction = v;
+  toyToyContact.friction = v;
+  for (const toy of toys) {
+    if (toy.floorCM) toy.floorCM.friction = v;
+  }
+}
+
+function syncGlobalRestitution(v) {
+  toyFloorContact.restitution = v;
+  toyToyContact.restitution = v;
+  for (const toy of toys) {
+    toy.bounciness = v;
+    if (toy.floorCM) toy.floorCM.restitution = v;
+  }
+  if (selectedToy && !selectedToy.isEnvPiece) {
+    inspBounce.value = v;
+    inspBounceVal.textContent = v.toFixed(2);
+  }
+}
 let gravityEnabled = true;
 let lastNonZeroGravity = DEFAULT_GRAVITY;
 
@@ -749,11 +794,26 @@ function saveScene() {
       angularVelocity: copyVector(t.body.angularVelocity),
     })),
   };
-  localStorage.setItem('toybox_saved_scene', JSON.stringify(data));
+  const json = JSON.stringify(data);
+  localStorage.setItem('toybox_saved_scene', json);
+  fetch('/api/scene', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: json,
+  }).catch(() => {});
 }
 
-function loadScene() {
-  const raw = localStorage.getItem('toybox_saved_scene');
+async function loadScene() {
+  let raw = null;
+  try {
+    const res = await fetch('/api/scene');
+    if (res.ok && res.status === 200) {
+      raw = await res.text();
+    }
+  } catch {
+    // Fallback to localStorage when served statically
+  }
+  if (!raw) raw = localStorage.getItem('toybox_saved_scene');
   if (!raw) return;
   const data = JSON.parse(raw);
   if (!data || !Array.isArray(data.toys)) return;
@@ -778,14 +838,12 @@ function loadScene() {
   if (data.friction != null) {
     frictionSlider.value = data.friction;
     frictionVal.textContent = Number(data.friction).toFixed(2);
-    toyFloorContact.friction = Number(data.friction);
-    toyToyContact.friction = Number(data.friction);
+    syncGlobalFriction(Number(data.friction));
   }
   if (data.bounciness != null) {
     bounceSlider.value = data.bounciness;
     bounceVal.textContent = Number(data.bounciness).toFixed(2);
-    toyFloorContact.restitution = Number(data.bounciness);
-    toyToyContact.restitution = Number(data.bounciness);
+    syncGlobalRestitution(Number(data.bounciness));
   }
   if (data.timeScale != null) {
     timeScale = data.timeScale;
@@ -824,6 +882,7 @@ function loadScene() {
 }
 
 function toggleFreezeToy(toy) {
+  if (!toy || toy.isEnvPiece) return;
   toy.frozen = !toy.frozen;
   if (toy.frozen) {
     toy.body.type = CANNON.Body.STATIC;
@@ -1156,14 +1215,12 @@ timeChips.forEach((c) => {
 bounceSlider.addEventListener('input', (e) => {
   const v = Number(e.target.value);
   bounceVal.textContent = v.toFixed(2);
-  toyFloorContact.restitution = v;
-  toyToyContact.restitution = v;
+  syncGlobalRestitution(v);
 });
 frictionSlider.addEventListener('input', (e) => {
   const v = Number(e.target.value);
   frictionVal.textContent = v.toFixed(2);
-  toyFloorContact.friction = v;
-  toyToyContact.friction = v;
+  syncGlobalFriction(v);
 });
 massSlider.addEventListener('input', (e) => {
   const v = Number(e.target.value);
@@ -1519,6 +1576,7 @@ function animate() {
     sw.mesh.material.opacity = Math.max(0, 0.9 - sw.age * 2.4);
     if (sw.age > 0.4) {
       scene.remove(sw.mesh);
+      disposeMeshTree(sw.mesh);
       shockwaves.splice(i, 1);
     }
   }
