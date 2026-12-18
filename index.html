@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Physics Toybox &amp; Biome Sandbox</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/",
+        "cannon-es": "./vendor/cannon-es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top-left HUD -->
+  <aside class="hud-panel" id="controls-panel">
+    <div class="panel-header">
+      <div class="status-dot" id="gravity-dot"></div>
+      <h1>Physics Toybox</h1>
+      <span class="badge" id="object-count">1 toy</span>
+      <button id="manual-btn" class="icon-btn" title="System Manual &amp; Controls" type="button">i</button>
+    </div>
+
+    <!-- Tool Mode Selector -->
+    <div class="tool-grid" id="tool-selector">
+      <button class="tool-btn active" data-tool="grab" title="Grab & Toss (1)" type="button">1 Grab</button>
+      <button class="tool-btn" data-tool="blast" title="Shockwave Blast (2)" type="button">2 Blast</button>
+      <button class="tool-btn" data-tool="freeze" title="Freeze / Pin (3)" type="button">3 Freeze</button>
+      <button class="tool-btn" data-tool="build" title="Place Env Piece (4)" type="button">4 Build</button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="toybox" type="button">Toybox</button>
+      <button class="tab-btn" data-tab="creative" type="button">Creative</button>
+      <button class="tab-btn" data-tab="biomes" type="button">Biomes</button>
+      <button class="tab-btn" data-tab="physics" type="button">Physics</button>
+    </div>
+
+    <!-- TAB 1: TOYBOX -->
+    <div class="tab-content active" id="tab-toybox">
+      <div class="control-group">
+        <label>Spawn Toy</label>
+        <div class="grid-3">
+          <button class="btn-chip" data-spawn="box" type="button">+ Cube</button>
+          <button class="btn-chip" data-spawn="sphere" type="button">+ Sphere</button>
+          <button class="btn-chip" data-spawn="cylinder" type="button">+ Cylinder</button>
+          <button class="btn-chip" data-spawn="domino" type="button">+ Domino</button>
+          <button class="btn-chip" data-spawn="plank" type="button">+ Plank</button>
+          <button class="btn-chip" data-spawn="heavyball" type="button">+ Heavy Ball</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Fun Presets</label>
+        <div class="grid-3">
+          <button class="btn-chip" data-preset="dominoes" type="button">Domino Line</button>
+          <button class="btn-chip" data-preset="tower" type="button">Block Tower</button>
+          <button class="btn-chip" data-preset="zerog" type="button">Zero-G Chaos</button>
+        </div>
+      </div>
+
+      <div class="control-group actions-2">
+        <button id="delete-selected-btn" class="btn btn-secondary" type="button">Delete Sel (Del)</button>
+        <button id="clear-toys-btn" class="btn btn-danger" type="button">Clear Toys</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: CREATIVE (2D SKETCH -> 3D EXTRUDE) -->
+    <div class="tab-content" id="tab-creative">
+      <div class="control-group">
+        <div class="row-between">
+          <label>Draw Mode</label>
+          <div class="grid-2" style="width: 150px;">
+            <button class="btn-chip active" data-draw-mode="freehand" type="button">Freehand</button>
+            <button class="btn-chip" data-draw-mode="polygon" type="button">Polygon</button>
+          </div>
+        </div>
+
+        <canvas id="sketch-canvas" width="260" height="170"></canvas>
+
+        <div class="row-between">
+          <label>Style</label>
+          <div class="grid-3" style="width: 185px;">
+            <button class="btn-chip active" data-draw-style="filled" type="button">Filled</button>
+            <button class="btn-chip" data-draw-style="border" type="button">Border</button>
+            <button class="btn-chip" data-draw-style="both" type="button">Both</button>
+          </div>
+        </div>
+
+        <div class="row-between">
+          <label for="extrude-depth">Extrude Depth</label>
+          <span class="val-readout" id="extrude-depth-val">0.60m</span>
+        </div>
+        <input id="extrude-depth" type="range" min="0.06" max="3.0" step="0.04" value="0.6" />
+
+        <div class="row-between">
+          <label for="creative-color">Color</label>
+          <input id="creative-color" type="color" value="#38bdf8" />
+        </div>
+      </div>
+
+      <div class="actions-2">
+        <button id="sketch-clear-btn" class="btn btn-secondary" type="button">Clear Pad</button>
+        <button id="sketch-spawn-btn" class="btn btn-primary" type="button">Spawn 3D</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: BIOMES & ENVIRONMENT BUILDER -->
+    <div class="tab-content" id="tab-biomes">
+      <div class="control-group">
+        <label>Biome Preset</label>
+        <div class="grid-2">
+          <button class="btn-chip active" data-biome="studio" type="button">Studio Lab</button>
+          <button class="btn-chip" data-biome="moon" type="button">Lunar Space</button>
+          <button class="btn-chip" data-biome="meadow" type="button">Meadow</button>
+          <button class="btn-chip" data-biome="arctic" type="button">Arctic Ice</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Build Piece (Tool 4: Click Floor)</label>
+        <div class="grid-2">
+          <button class="btn-chip" data-build-piece="platform" type="button">Platform</button>
+          <button class="btn-chip" data-build-piece="ramp" type="button">Ramp</button>
+          <button class="btn-chip" data-build-piece="pillar" type="button">Pillar</button>
+          <button class="btn-chip" data-build-piece="bouncepad" type="button">Bounce Pad</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="row-between">
+          <label for="workspace-size">Workspace Size</label>
+          <span class="val-readout" id="workspace-size-val">18m × 18m</span>
+        </div>
+        <input id="workspace-size" type="range" min="10" max="40" step="2" value="18" />
+
+        <div class="row-between">
+          <label for="floor-color">Floor Color</label>
+          <input id="floor-color" type="color" value="#131924" />
+        </div>
+        <div class="row-between">
+          <label for="grid-toggle">Show Grid</label>
+          <input id="grid-toggle" type="checkbox" checked />
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="row-between">
+          <label for="sun-azimuth">Shadow Angle</label>
+          <span class="val-readout" id="sun-azimuth-val">48°</span>
+        </div>
+        <input id="sun-azimuth" type="range" min="0" max="360" step="1" value="48" />
+
+        <div class="row-between">
+          <label for="sun-elevation">Shadow Height</label>
+          <span class="val-readout" id="sun-elevation-val">52°</span>
+        </div>
+        <input id="sun-elevation" type="range" min="15" max="85" step="1" value="52" />
+      </div>
+
+      <div class="control-group actions-2">
+        <button id="save-scene-btn" class="btn btn-primary" type="button">Save Scene</button>
+        <button id="load-scene-btn" class="btn btn-secondary" type="button">Load Saved</button>
+      </div>
+      <div class="control-group">
+        <button id="clear-env-btn" class="btn btn-danger" type="button">Clear Built Pieces</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: PHYSICS & TIME -->
+    <div class="tab-content" id="tab-physics">
+      <div class="control-group">
+        <div class="row-between">
+          <label for="gravity-toggle">Gravity (G)</label>
+          <button id="gravity-toggle" class="btn btn-primary" type="button">ON (-9.81 m/s²)</button>
+        </div>
+        <input id="gravity-slider" type="range" min="-20" max="10" step="0.1" value="-9.81" />
+        <div class="grid-4">
+          <button class="btn-chip active" data-gravity="-9.81" type="button">Earth</button>
+          <button class="btn-chip" data-gravity="-1.62" type="button">Moon</button>
+          <button class="btn-chip" data-gravity="0" type="button">Zero-G</button>
+          <button class="btn-chip" data-gravity="-20" type="button">Heavy</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="row-between">
+          <label>Time Scale (P)</label>
+          <button id="pause-btn" class="btn btn-secondary" type="button">Pause</button>
+        </div>
+        <div class="grid-3">
+          <button class="btn-chip" data-timescale="0.25" type="button">0.25x</button>
+          <button class="btn-chip" data-timescale="0.5" type="button">0.5x</button>
+          <button class="btn-chip active" data-timescale="1" type="button">1.0x</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <div class="row-between">
+          <label for="bounce-slider">Bounciness</label>
+          <span class="val-readout" id="bounce-val">0.45</span>
+        </div>
+        <input id="bounce-slider" type="range" min="0" max="1.2" step="0.05" value="0.45" />
+
+        <div class="row-between">
+          <label for="friction-slider">Friction</label>
+          <span class="val-readout" id="friction-val">0.35</span>
+        </div>
+        <input id="friction-slider" type="range" min="0" max="1" step="0.05" value="0.35" />
+
+        <div class="row-between">
+          <label for="mass-slider">Mass (kg)</label>
+          <span class="val-readout" id="mass-val">2.0</span>
+        </div>
+        <input id="mass-slider" type="range" min="0.5" max="20" step="0.5" value="2" />
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- Top-right Selected Object Inspector -->
+  <aside class="inspector-panel hidden" id="inspector-panel">
+    <div class="panel-header">
+      <h2 id="insp-title">Cube #1</h2>
+      <button id="insp-close-btn" class="icon-btn" title="Deselect" type="button">×</button>
+    </div>
+
+    <div class="grid-2">
+      <button id="insp-zerog-btn" class="btn-chip" type="button">Zero-G: OFF</button>
+      <button id="insp-freeze-btn" class="btn-chip" type="button">Freeze: OFF</button>
+    </div>
+
+    <button id="insp-strict-btn" class="btn-chip" type="button">Strict X/Y/Z Axis: OFF</button>
+    <div class="xyz-grid hidden" id="insp-xyz-row">
+      <label class="xyz-x">X <input id="insp-pos-x" type="number" step="0.1" /></label>
+      <label class="xyz-y">Y <input id="insp-pos-y" type="number" step="0.1" /></label>
+      <label class="xyz-z">Z <input id="insp-pos-z" type="number" step="0.1" /></label>
+    </div>
+
+    <div class="control-group">
+      <div class="row-between">
+        <label for="insp-color">Color</label>
+        <input id="insp-color" type="color" value="#4f9cf9" />
+      </div>
+
+      <div class="row-between">
+        <label for="insp-size">Size</label>
+        <span class="val-readout" id="insp-size-val">1.00x</span>
+      </div>
+      <input id="insp-size" type="range" min="0.4" max="2.5" step="0.05" value="1" />
+
+      <div class="row-between">
+        <label for="insp-bounce">Bounciness</label>
+        <span class="val-readout" id="insp-bounce-val">0.45</span>
+      </div>
+      <input id="insp-bounce" type="range" min="0" max="1.2" step="0.05" value="0.45" />
+
+      <div class="row-between">
+        <label>Rotation (°)</label>
+        <button id="insp-rot-reset" class="btn-chip" style="padding: 2px 7px;" type="button">Reset</button>
+      </div>
+      <div class="xyz-grid">
+        <label class="xyz-x">X <input id="insp-rot-x" type="number" min="-180" max="180" step="5" value="0" /></label>
+        <label class="xyz-y">Y <input id="insp-rot-y" type="number" min="-180" max="180" step="5" value="0" /></label>
+        <label class="xyz-z">Z <input id="insp-rot-z" type="number" min="-180" max="180" step="5" value="0" /></label>
+      </div>
+
+      <div class="row-between hidden" id="insp-style-row">
+        <label>Style</label>
+        <div class="grid-3" style="width: 165px;">
+          <button class="btn-chip" data-insp-style="filled" type="button">Filled</button>
+          <button class="btn-chip" data-insp-style="border" type="button">Border</button>
+          <button class="btn-chip" data-insp-style="both" type="button">Both</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions-2">
+      <button id="insp-dup-btn" class="btn btn-secondary" type="button">Duplicate</button>
+      <button id="insp-remove-btn" class="btn btn-danger" type="button">Remove</button>
+    </div>
+
+    <div class="telemetry">
+      <div><span>Pos</span> <code id="pos-readout">0.00, 2.50, 0.00</code></div>
+      <div><span>Vel</span> <code id="vel-readout">0.00 m/s</code></div>
+    </div>
+  </aside>
+
+  <!-- System Manual Modal (toggled by top 'i' icon) -->
+  <div class="manual-modal hidden" id="manual-modal">
+    <div class="manual-card">
+      <div class="panel-header">
+        <h2>Physics Toybox — Manual</h2>
+        <button id="manual-close-btn" class="icon-btn" type="button">×</button>
+      </div>
+      <div class="manual-body">
+        <section>
+          <h3>Mouse &amp; Selection</h3>
+          <ul>
+            <li><strong>Right-Click Object</strong>: Select object &amp; open Edit Menu (Right-Click empty space to deselect).</li>
+            <li><strong>Left-Click / Drag</strong>: Run active tool (Grab &amp; Toss, Blast, Freeze, or Build), or orbit camera on empty space.</li>
+            <li><strong>Scroll while Dragging</strong>: Push/pull object closer or farther (Z depth).</li>
+            <li><strong>Middle-Drag</strong>: Pan camera. <strong>Double-Click Object</strong>: Focus camera close.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Tools &amp; Keyboard Shortcuts</h3>
+          <ul>
+            <li><strong>1–4</strong>: Switch tools (Grab, Blast, Freeze, Build).</li>
+            <li><strong>WASD / Arrows + Q / E</strong>: Move selected object in 3D, or fly the Observer Camera when nothing is selected.</li>
+            <li><strong>F</strong>: Focus camera close to selected object.</li>
+            <li><strong>G</strong>: Toggle global gravity. <strong>P</strong>: Pause / Resume physics. <strong>Del</strong>: Remove selected.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>Object Edit Menu &amp; Biomes</h3>
+          <ul>
+            <li><strong>Strict X/Y/Z Axis</strong>: Shows Red (X), Green (Y), Blue (Z) axes on the object with exact coordinate inputs.</li>
+            <li><strong>Per-Object Controls</strong>: Toggle individual Zero-G, Freeze, Color, Size, Mass, Bounciness, or Duplicate.</li>
+            <li><strong>Biomes &amp; Workspace</strong>: Switch biomes, resize the arena (10m–40m), adjust Shadow Angle/Height, and Save/Load scenes.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
