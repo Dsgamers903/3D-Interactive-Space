@@ -512,8 +512,12 @@ function disposeMeshTree(root) {
 
 function removeContactMaterial(cm) {
   if (!cm) return;
-  const idx = world.contactmaterials.indexOf(cm);
-  if (idx !== -1) world.contactmaterials.splice(idx, 1);
+  if (typeof world.removeContactMaterial === 'function') {
+    world.removeContactMaterial(cm);
+  } else {
+    const idx = world.contactmaterials.indexOf(cm);
+    if (idx !== -1) world.contactmaterials.splice(idx, 1);
+  }
 }
 
 function removeToy(toy) {
@@ -576,6 +580,7 @@ function applyBiome(biomeKey, overrideGravity = true) {
   dirLight.intensity = b.dirIntensity;
 
   scene.remove(gridHelper);
+  disposeMeshTree(gridHelper);
   const fullSize = spaceHalfSize * 2;
   gridHelper = new THREE.GridHelper(fullSize, fullSize, b.gridColor1, b.gridColor2);
   gridHelper.position.y = 0.006;
@@ -756,6 +761,8 @@ function restoreBodyTransform(item, state) {
   }
 }
 
+let pendingSavePromise = Promise.resolve();
+
 function saveScene() {
   const data = {
     version: 2,
@@ -796,14 +803,16 @@ function saveScene() {
   };
   const json = JSON.stringify(data);
   localStorage.setItem('toybox_saved_scene', json);
-  fetch('/api/scene', {
+  pendingSavePromise = fetch('/api/scene', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: json,
   }).catch(() => {});
+  return pendingSavePromise;
 }
 
 async function loadScene() {
+  await pendingSavePromise;
   let raw = null;
   try {
     const res = await fetch('/api/scene');
@@ -937,6 +946,7 @@ function setWorkspaceSize(fullSize) {
   const b = BIOMES[currentBiome];
   const wasGridVisible = gridHelper.visible;
   scene.remove(gridHelper);
+  disposeMeshTree(gridHelper);
   gridHelper = new THREE.GridHelper(size, size, b.gridColor1, b.gridColor2);
   gridHelper.position.y = 0.006;
   gridHelper.visible = wasGridVisible;

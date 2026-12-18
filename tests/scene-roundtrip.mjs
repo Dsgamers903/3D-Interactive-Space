@@ -53,7 +53,7 @@ try {
       .replaceAll("from 'three/addons/controls/OrbitControls.js'", "from './orbit.mjs'")
       .replaceAll("from './biomes.js'", "from './biomes.mjs'")
       .replaceAll("from './creative.js'", "from './creative.mjs'");
-    if (file === 'main') source += '\nexport { toys, envPieces };\n';
+    if (file === 'main') source += '\nexport { toys, envPieces, saveScene, loadScene };\n';
     await writeFile(join(dir, file + '.mjs'), source);
   }
   const html = await readFile(join(root, 'index.html'), 'utf8');
@@ -91,7 +91,7 @@ try {
     setItem: (key, value) => storage.set(key, value),
     getItem: key => storage.get(key) ?? null,
   };
-  const { toys } = await import(url(join(dir, 'main.mjs')));
+  const { toys, saveScene, loadScene } = await import(url(join(dir, 'main.mjs')));
   const click = id => document.getElementById(id).click();
   groups.get('[data-draw-mode]').find(el => el.dataset.drawMode === 'polygon').click();
   const canvas = document.getElementById('sketch-canvas');
@@ -109,9 +109,13 @@ try {
   original.body.velocity.set(1, 2, 3);
   original.body.angularVelocity.set(0.1, 0.2, 0.3);
   const vertices = Array.from(original.mesh.geometry.attributes.position.array);
-  click('save-scene-btn');
+  await saveScene();
   const saved = JSON.parse(storage.get('toybox_saved_scene'));
-  click('load-scene-btn');
+  // Remove original before loading to verify restoration creates a fresh object
+  document.getElementById('clear-toys-btn').click();
+  assert.equal(toys.length, 0);
+  await loadScene();
+  assert.equal(toys.length, 2);
   const restored = toys.at(-1);
   assert.equal(restored.type, 'custom');
   assert.deepEqual(Array.from(restored.mesh.geometry.attributes.position.array), vertices);
@@ -122,7 +126,7 @@ try {
   assert.deepEqual({ ...restored.body.quaternion }, { ...original.body.quaternion });
   assert.deepEqual({ ...restored.body.velocity }, { ...original.body.velocity });
   assert.deepEqual({ ...restored.body.angularVelocity }, { ...original.body.angularVelocity });
-  click('save-scene-btn');
+  await saveScene();
   assert.deepEqual(JSON.parse(storage.get('toybox_saved_scene')), saved);
   console.log('Scene round-trip passed.');
 } finally {
